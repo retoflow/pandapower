@@ -489,5 +489,47 @@ def test_sc_1ph_impedance():
     assert np.allclose(net.res_bus_sc.xk_ohm, [13.2439445, 137.5549268], rtol=0, atol=1e-5)
 
 
+def mv_lv_trafo_net(vector_group, sn_mva=1., mag0_percent=100., vk0_percent=6.):
+    """20/0.4 kV transformer with a 300 m LV cable behind it."""
+    net = create_empty_network(sn_mva=sn_mva)
+    b_mv = create_bus(net, 20)
+    b_lv = create_bus(net, 0.4)
+    b_end = create_bus(net, 0.4)
+    create_ext_grid(net, b_mv, s_sc_max_mva=1000, s_sc_min_mva=800, rx_max=0.1, rx_min=0.1,
+                    x0x_max=1, r0x0_max=0.1, x0x_min=1, r0x0_min=0.1)
+    create_transformer_from_parameters(
+        net, b_mv, b_lv, sn_mva=0.63, vn_hv_kv=20, vn_lv_kv=0.4, vk_percent=6, vkr_percent=1.1,
+        pfe_kw=1, i0_percent=0.2, vector_group=vector_group, vk0_percent=vk0_percent,
+        vkr0_percent=1.1, mag0_percent=mag0_percent, mag0_rx=0, si0_hv_partial=0.9)
+    create_line_from_parameters(net, b_lv, b_end, length_km=0.3, r_ohm_per_km=0.206,
+                                x_ohm_per_km=0.08, c_nf_per_km=0, max_i_ka=0.27,
+                                r0_ohm_per_km=0.8, x0_ohm_per_km=0.8, c0_nf_per_km=0,
+                                endtemp_degree=80)
+    return net
+
+
+def test_1ph_yzn_equals_dyn():
+    # The zigzag winding cancels the zero-sequence flux, so a Yzn transformer has the same
+    # zero-sequence path as a Dyn transformer with the same vk0: the LV shunt z0_k.
+    net_dyn = mv_lv_trafo_net("Dyn")
+    calc_sc(net_dyn, fault="1ph", case="max")
+    net_yzn = mv_lv_trafo_net("Yzn")
+    calc_sc(net_yzn, fault="1ph", case="max")
+    assert np.allclose(net_yzn.res_bus_sc.ikss_ka.values[1:], net_dyn.res_bus_sc.ikss_ka.values[1:],
+                       rtol=0, atol=1e-6)
+    # LV values must be in the range of a solidly earthed LV network, not of an unearthed one
+    assert net_yzn.res_bus_sc.ikss_ka.at[1] > 10
+
+
+@pytest.mark.parametrize("sn_mva, mag0_percent", [(10., 100.), (1., 10.), (0.1, 1000.)])
+def test_1ph_yzn_independent_of_sn_mva_and_mag0(sn_mva, mag0_percent):
+    net_ref = mv_lv_trafo_net("Yzn")
+    calc_sc(net_ref, fault="1ph", case="max")
+    net = mv_lv_trafo_net("Yzn", sn_mva=sn_mva, mag0_percent=mag0_percent)
+    calc_sc(net, fault="1ph", case="max")
+    assert np.allclose(net.res_bus_sc.ikss_ka.values, net_ref.res_bus_sc.ikss_ka.values,
+                       rtol=0, atol=1e-6)
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

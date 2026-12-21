@@ -725,5 +725,40 @@ def test_z_switch(numba):
     assert pytest.approx(net_zero_z_switch.res_bus.vm_pu.at[0], abs=1e-9) == net_zero_z_switch.res_bus.vm_pu.at[2]
 
 
+def _unbalanced_mv_lv_net(vector_group, sn_mva=1.):
+    net = create_empty_network(sn_mva=sn_mva)
+    b_mv = create_bus(net, 20)
+    b_lv = create_bus(net, 0.4)
+    b_end = create_bus(net, 0.4)
+    create_ext_grid(net, b_mv, s_sc_max_mva=1000, rx_max=0.1, x0x_max=1, r0x0_max=0.1)
+    create_transformer_from_parameters(
+        net, b_mv, b_lv, sn_mva=0.63, vn_hv_kv=20, vn_lv_kv=0.4, vk_percent=6, vkr_percent=1.1,
+        pfe_kw=1, i0_percent=0.2, vector_group=vector_group, vk0_percent=6, vkr0_percent=1.1,
+        mag0_percent=100, mag0_rx=0, si0_hv_partial=0.9)
+    create_line_from_parameters(net, b_lv, b_end, length_km=0.3, r_ohm_per_km=0.206,
+                                x_ohm_per_km=0.08, c_nf_per_km=0, max_i_ka=0.27,
+                                r0_ohm_per_km=0.8, x0_ohm_per_km=0.8, c0_nf_per_km=0)
+    create_asymmetric_load(net, b_end, p_a_mw=0.06, p_b_mw=0.02, p_c_mw=0.02)
+    return net
+
+
+@pytest.mark.parametrize("sn_mva", [1., 10.])
+def test_3ph_yzn_unbalanced_equals_dyn(sn_mva):
+    # The zero-sequence path of Yzn is the LV shunt z0_k, as for Dyn with the same vk0:
+    # an unbalanced LV load gives the same phase voltages, independent of net.sn_mva.
+    # (The Dyn T model keeps the large magnetising branch, hence the small tolerance.)
+    net_dyn = _unbalanced_mv_lv_net("Dyn", sn_mva=sn_mva)
+    runpp_3ph(net_dyn)
+    net_yzn = _unbalanced_mv_lv_net("Yzn", sn_mva=sn_mva)
+    runpp_3ph(net_yzn)
+    assert net_yzn.converged
+    vm = ["vm_a_pu", "vm_b_pu", "vm_c_pu"]
+    va = ["va_a_degree", "va_b_degree", "va_c_degree"]
+    assert np.allclose(net_yzn.res_bus_3ph[vm].values, net_dyn.res_bus_3ph[vm].values,
+                       rtol=0, atol=1e-4)
+    assert np.allclose(net_yzn.res_bus_3ph[va].values, net_dyn.res_bus_3ph[va].values,
+                       rtol=0, atol=1e-2)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-xs"])

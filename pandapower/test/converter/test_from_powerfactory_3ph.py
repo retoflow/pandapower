@@ -139,15 +139,18 @@ def analyse_3ph_loadtypes_and_vectorgroups(app, net, loadtype, vector_group):
 
 
 def compare_3ph_pp_pf_results(net):
-    vm_tol = 1e-3
-    va_tol = 1e-1
+    # max deviations of all test cases: vm 2.8e-4 pu, va 2.1e-2 degree, p/q of loads 5e-7;
+    # vm_tol and va_tol are tight enough to detect the former Yzn error (9.6e-4 pu, 4.8e-2 degree)
+    vm_tol = 5e-4
+    va_tol = 3e-2
 
+    # trafo currents of delta loads deviate up to 7.7e-2 kA, line currents up to 3.5e-3 kA
     i_line_tol = 1e-2
     i_trafo_tol = 1e-1
     #    trafo_loading_tol = 5e-1
 
-    p_load_tol = 1e-2
-    q_load_tol = 1e-1
+    p_load_tol = 1e-5
+    q_load_tol = 1e-5
 
     for phase in ["a", "b", "c"]:
         # bus

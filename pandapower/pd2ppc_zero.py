@@ -395,10 +395,14 @@ def _add_trafo_sc_impedance_zero(net, ppc, trafo_df=None, k_st=None):
             y_asym = -y_sym
 
         elif vector_group.lower() == "yzn":
-            #            y = 1/(z0_mag+z0_k).astype(complex)* int(ppc["baseMVA"])#T model
-            #            y= (za+zb+zc)/((za+zc)*zb).astype(complex)* int(ppc["baseMVA"])#pi model
-            y = (YAB_AN + YBN).astype(complex)
-            y_asym = (1.1547) * y * in_service.values * ppc["baseMVA"] * 2
+            # The zigzag winding cancels the zero-sequence ampere-turns on each limb, so no
+            # zero-sequence flux reaches the magnetising branch, and the unearthed HV star
+            # carries no zero-sequence current: the zero-sequence path is the zigzag
+            # zero-sequence impedance (vk0) as a shunt at the LV bus. z0_k is already per
+            # unit on the network base, so no baseMVA factor (it made the result depend on
+            # net.sn_mva).
+            y = 1 / z0_k.astype(complex)
+            y_asym = y * in_service.values * 2
 
         elif vector_group[-1].isdigit():
             raise ValueError(
